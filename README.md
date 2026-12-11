@@ -82,6 +82,39 @@ ruff format .
 Configuration lives in `pyproject.toml` under `[tool.ruff]`. The line length is
 88 and the Python target is 3.12.
 
+## Running the Playground Locally
+
+Use Python 3.12 or newer and Node.js. Start the backend from the repository root
+in one terminal:
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+py -m pip install -e ".[dev]"
+py -m pip install -r backend/requirements.txt
+py -m uvicorn byteforge_api.main:app --app-dir backend --reload --host 127.0.0.1 --port 8000
+```
+
+The backend trains a small deterministic demo tokenizer once when it starts.
+In a second terminal, start the frontend:
+
+```powershell
+cd frontend
+Copy-Item .env.example .env
+npm install
+npm run dev
+```
+
+Open the local Vite URL printed in the terminal. Its `/api` development proxy
+forwards requests to `http://127.0.0.1:8000`, so the local setup does not need
+CORS configuration. To run backend tests, start in the repository root and run:
+
+```powershell
+Push-Location backend
+py -m pytest tests -q
+Pop-Location
+```
+
 ## License
 
 This project is licensed under the MIT License. See [LICENSE](LICENSE).
