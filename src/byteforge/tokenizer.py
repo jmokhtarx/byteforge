@@ -7,6 +7,7 @@ and decoding with BPE. Regex-based pre-tokenization is not implemented.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import List, Optional
 
 from .decoder import decode as _decode
@@ -355,6 +356,43 @@ class ByteForgeTokenizer:
         self._merges = ()
         self._trainer_result = None
         return self
+
+    def save(self, path: str | Path) -> None:
+        """Save this tokenizer to a versioned JSON file.
+
+        Raises
+        ------
+        ValueError
+            If the tokenizer's internal state is inconsistent.
+        OSError
+            If the destination cannot be written or atomically replaced.
+        """
+        from .persistence import save_tokenizer
+
+        save_tokenizer(self, path)
+
+    @classmethod
+    def load(cls, path: str | Path) -> "ByteForgeTokenizer":
+        """Load a validated tokenizer from a versioned JSON file.
+
+        Raises
+        ------
+        ValueError
+            If the file is malformed, incompatible, or contains invalid state.
+        OSError
+            If the file cannot be read.
+        """
+        from .persistence import load_tokenizer_state
+
+        state = load_tokenizer_state(path)
+        tokenizer = cls(
+            vocab_size=state.target_vocab_size,
+            min_frequency=state.min_frequency,
+        )
+        tokenizer._trained = state.is_trained
+        tokenizer._merges = state.merges
+        tokenizer._trainer_result = state.trainer_result
+        return tokenizer
 
 
 # Convenience reference to the base vocabulary; a new instance is created
