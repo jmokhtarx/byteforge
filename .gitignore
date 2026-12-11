@@ -20,6 +20,9 @@ data/*
 !data/.gitkeep
 !data/README.md
 
+# Generated local benchmark results
+/benchmark-results.json
+
 # Jupyter
 .ipynb_checkpoints/
 

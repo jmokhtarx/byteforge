@@ -1,4 +1,9 @@
-"""Benchmark placeholder.
+"""Compatibility launcher for the ByteForge benchmark suite."""
 
-Benchmarks will be added in later tasks as tokenization algorithms land.
-"""
+from __future__ import annotations
+
+from benchmarks.run_benchmarks import main
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

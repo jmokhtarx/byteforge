@@ -12,6 +12,7 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest", "ruff"]
+benchmark = ["tokenizers>=0.20"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
