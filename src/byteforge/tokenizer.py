@@ -1,14 +1,17 @@
 """Minimal high-level facade for ByteForge byte-level processing.
 
-This module provides ``encode_bytes`` and ``decode_bytes`` as a simple
-interface that delegates to the lower-level ``utils`` and ``vocabulary``
-modules. It does not implement BPE, merges, or pre-tokenization.
+This module provides ``encode_bytes`` and ``decode_bytes`` for initial
+byte-level processing, plus ``ByteForgeTokenizer`` for training, encoding,
+and decoding with BPE. Regex-based pre-tokenization is not implemented.
 """
 
 from __future__ import annotations
 
-from typing import List
+from typing import List, Optional
 
+from .decoder import decode as _decode
+from .encoder import encode as _encode
+from .trainer import BPETrainer, MergeRecord, BPETrainerResult
 from .utils import bytes_to_ids, ids_to_bytes, string_to_bytes, bytes_to_string
 from .vocabulary import ByteVocabulary
 
@@ -68,6 +71,290 @@ def decode_bytes(ids: List[int]) -> str:
         raise TypeError(f"Expected a list of integers, got {type(ids).__name__}")
     byte_repr = ids_to_bytes(ids)
     return bytes_to_string(byte_repr)
+
+
+class ByteForgeTokenizer:
+    """High-level tokenizer providing training, encoding, and decoding with BPE.
+
+    This facade trains a Byte Pair Encoding vocabulary from text data and
+    provides encode/decode functionality that applies the learned merge rules.
+
+    The tokenizer starts with a base 256-byte vocabulary and can be trained
+    on corpus text to learn merge rules that compress frequent byte pairs.
+
+    Parameters
+    ----------
+    vocab_size : int, optional
+        Target total vocabulary size including the initial 256 tokens.
+        Must be >= 256. Defaults to 300.
+    min_frequency : int, optional
+        Minimum pair frequency required to perform a merge.
+        Must be a positive integer. Defaults to 2.
+    """
+
+    def __init__(self, vocab_size: int = 300, min_frequency: int = 2) -> None:
+        # Validate parameters (same rules as BPETrainer)
+        if not isinstance(vocab_size, int):
+            raise TypeError("vocab_size must be an integer")
+        if isinstance(vocab_size, bool):
+            raise TypeError("vocab_size must be an integer, not a boolean")
+        if vocab_size < 256:
+            raise ValueError("vocab_size must be >= 256 (initial byte vocabulary)")
+        if not isinstance(min_frequency, int):
+            raise TypeError("min_frequency must be an integer")
+        if isinstance(min_frequency, bool):
+            raise TypeError("min_frequency must be an integer, not a boolean")
+        if min_frequency <= 0:
+            raise ValueError("min_frequency must be a positive integer")
+
+        self._target_vocab_size = vocab_size
+        self._min_frequency = min_frequency
+
+        # State: actual vocabulary size is 256 before training
+        self._trained = False
+        self._merges: tuple[MergeRecord, ...] = ()
+        self._trainer_result: Optional[BPETrainerResult] = None
+
+    # ------------------------------------------------------------------
+    # Training state
+    # ------------------------------------------------------------------
+
+    @property
+    def is_trained(self) -> bool:
+        """Whether the tokenizer has been trained on data."""
+        return self._trained
+
+    @property
+    def target_vocab_size(self) -> int:
+        """Configured training target vocabulary size."""
+        return self._target_vocab_size
+
+    @property
+    def vocab_size(self) -> int:
+        """Actual vocabulary size: 256 + number of learned merges.
+
+        Before training this is always 256.
+        """
+        if self._trained:
+            return 256 + len(self._merges)
+        return 256
+
+    @property
+    def min_frequency(self) -> int:
+        """Minimum frequency threshold used during training."""
+        return self._min_frequency
+
+    # ------------------------------------------------------------------
+    # Training
+    # ------------------------------------------------------------------
+
+    def train(self, texts: List[str]) -> "ByteForgeTokenizer":
+        """Train the tokenizer on the given text data.
+
+        Trains a BPE vocabulary from the provided texts. The trainer runs
+        independently; if it fails, the previous state is preserved (atomic
+        retraining).
+
+        Each element in *texts* must be a ``str``, which will be converted
+        to UTF-8 byte IDs internally.
+
+        Parameters
+        ----------
+        texts : List[str]
+            A list of training strings.
+
+        Returns
+        -------
+        ByteForgeTokenizer
+            Self, for method chaining.
+
+        Raises
+        ------
+        TypeError
+            If *texts* is not a list, or contains non-string elements.
+        ValueError
+            If *texts* is empty.
+        """
+        if not texts:
+            raise ValueError("texts must not be empty")
+
+        # Convert strings to byte ID sequences
+        training_sequences: List[List[int]] = []
+        for text in texts:
+            if not isinstance(text, str):
+                raise TypeError(
+                    f"Training elements must be str; found {type(text).__name__}"
+                )
+            byte_repr = string_to_bytes(text)
+            ids = bytes_to_ids(byte_repr)
+            training_sequences.append(ids)
+
+        # Train using existing BPETrainer.
+        trainer = BPETrainer(
+            vocab_size=self._target_vocab_size, min_frequency=self._min_frequency
+        )
+        result = trainer.train(training_sequences)
+
+        # Store merges as immutable tuple
+        self._trained = True
+        self._merges = result.merges
+        self._trainer_result = result
+
+        return self
+
+    # ------------------------------------------------------------------
+    # Encoding
+    # ------------------------------------------------------------------
+
+    def encode(self, text: str | List[int]) -> List[int]:
+        """Encode text or byte IDs into token IDs using learned BPE merge rules.
+
+        If the tokenizer has been trained, applies the learned merges to the
+        initial byte-level token IDs. If not trained, returns base byte IDs
+        only (0–255 range).
+
+        Each element in *text* can be either:
+        - A ``str``, which will be converted to UTF-8 byte IDs internally.
+        - A ``List[int]``, treated as pre-computed byte ID sequences
+          (compatible with the underlying ``encode`` function format).
+
+        Parameters
+        ----------
+        text : str | List[int]
+            The input to encode.
+
+        Returns
+        -------
+        List[int]
+            The encoded token ID sequence.
+
+        Raises
+        ------
+        TypeError
+            If *text* is not a string or list of integers.
+        """
+        if isinstance(text, str):
+            if not text:
+                return []
+
+            # Convert string to initial byte IDs
+            byte_repr = string_to_bytes(text)
+            ids = bytes_to_ids(byte_repr)
+
+            if not self._trained:
+                # Return base byte IDs; merges not yet applied
+                return ids
+
+            # Apply learned merges in rank order
+            return _encode(ids, list(self._merges))
+
+        if isinstance(text, list):
+            # Treat as pre-computed byte ID sequence
+            # Validate all elements are valid integers (not bool)
+            for i, id_value in enumerate(text):
+                if not isinstance(id_value, int) or isinstance(id_value, bool):
+                    raise TypeError(
+                        f"All elements must be integers; found "
+                        f"{type(id_value).__name__} at index {i}"
+                    )
+                if not (0 <= id_value <= 255):
+                    raise ValueError(f"ID {id_value} out of range 0-255")
+
+            if not self._trained:
+                # Return base byte IDs; merges not yet applied
+                return list(text)
+
+            # Apply learned merges in rank order
+            return _encode(list(text), list(self._merges))
+
+        raise TypeError(
+            f"Expected a string or list of integers, got {type(text).__name__}"
+        )
+
+    # ------------------------------------------------------------------
+    # Decoding
+    # ------------------------------------------------------------------
+
+    def decode(self, token_ids: List[int]) -> str:
+        """Decode token IDs back into text, reversing learned BPE merges.
+
+        If the tokenizer has been trained, reverses the learned merges in
+        reverse rank order and converts the resulting bytes to text.
+        If not trained, decodes base byte IDs to a string.
+
+        Parameters
+        ----------
+        token_ids : List[int]
+            The token IDs to decode.
+
+        Returns
+        -------
+        str
+            The decoded text.
+
+        Raises
+        ------
+        TypeError
+            If *token_ids* is not a list, or contains boolean elements.
+        ValueError
+            If any token ID is outside the valid range.
+        """
+        if not isinstance(token_ids, list):
+            raise TypeError(
+                f"Expected a list of integers, got {type(token_ids).__name__}"
+            )
+
+        # Validate all token IDs are valid integers (not bool)
+        for i, token_id in enumerate(token_ids):
+            if not isinstance(token_id, int) or isinstance(token_id, bool):
+                raise TypeError(
+                    f"All elements must be integers; found "
+                    f"{type(token_id).__name__} at index {i}"
+                )
+        if not self._trained:
+            # Decode base byte IDs only (IDs must be in 0–255 range)
+            valid_ids = []
+            for token_id in token_ids:
+                if not (0 <= token_id <= 255):
+                    raise ValueError(
+                        f"Token ID {token_id} out of valid range 0-255 before training"
+                    )
+                valid_ids.append(token_id)
+            return bytes_to_string(bytes(valid_ids))
+
+        # Validate token ID range allows for merged tokens
+        max_allowed = 255 + len(self._merges)
+        for i, token_id in enumerate(token_ids):
+            if not (0 <= token_id <= max_allowed):
+                raise ValueError(
+                    f"Token ID {token_id} out of valid range 0-{max_allowed}"
+                )
+
+        # Apply reverse merges
+        decoded_bytes = _decode(token_ids, list(self._merges))
+
+        # Convert final token IDs to bytes and return as string
+        return bytes_to_string(bytes(decoded_bytes))
+
+    # ------------------------------------------------------------------
+    # Retraining / state management
+    # ------------------------------------------------------------------
+
+    def reset(self) -> "ByteForgeTokenizer":
+        """Reset the tokenizer to untrained state.
+
+        Preserves the configured ``vocab_size`` and ``min_frequency`` but
+        clears all learned merge rules.
+
+        Returns
+        -------
+        ByteForgeTokenizer
+            Self, for method chaining.
+        """
+        self._trained = False
+        self._merges = ()
+        self._trainer_result = None
+        return self
 
 
 # Convenience reference to the base vocabulary; a new instance is created

@@ -4,8 +4,7 @@ ByteForge is a **byte-level BPE (Byte Pair Encoding) tokenizer** built entirely 
 
 ## Project Status
 
-**Early development.** ByteForge is in the foundational stage of development.
-No BPE training, learned vocabulary tokens, merge rules, or pre-tokenization are implemented yet. The public API covers only UTF-8 byte encoding/decoding and an initial 256-token byte vocabulary.
+**Early development.** ByteForge implements byte-level BPE training, learned merge rules, and encoding/decoding over an initial 256-token byte vocabulary. Regex-based pre-tokenization, serialization, a command-line interface, and tokenization analysis are not yet implemented.
 
 ## Goals
 

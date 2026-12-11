@@ -9,18 +9,20 @@ Current capabilities:
 - UTF-8 byte-level encoding and decoding.
 - Initial 256-token byte vocabulary (IDs 0–255).
 - Round-trip preservation for arbitrary Unicode text.
+- High-level ByteForgeTokenizer API for training, encoding, and decoding.
 
 See the project README for goals, planned architecture, and status.
 """
 
 from __future__ import annotations
 
-from .tokenizer import decode_bytes, encode_bytes
+from .tokenizer import ByteForgeTokenizer, decode_bytes, encode_bytes
 
 __version__ = "0.1.0"
 
 __all__ = [
     "__version__",
+    "ByteForgeTokenizer",
     "encode_bytes",
     "decode_bytes",
 ]
