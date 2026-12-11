@@ -199,9 +199,39 @@ class BPETrainer:
             The result of training, containing the final vocabulary size,
             the list of merge records (in the order they were applied), and
             the stopping reason.
+
+        Raises
+        ------
+        TypeError
+            If the input or any sequence is not a list, or an ID is not an
+            integer (booleans are not accepted).
+        ValueError
+            If an ID is outside the base byte range 0–255.
         """
-        # Work on copies so the caller's input is never modified
-        sequences: List[List[int]] = [list(seq) for seq in training_sequences]
+        if not isinstance(training_sequences, list):
+            raise TypeError("training_sequences must be a list of lists of integers")
+
+        # Validate and copy so invalid IDs cannot collide with newly learned IDs.
+        sequences: List[List[int]] = []
+        for sequence_index, sequence in enumerate(training_sequences):
+            if not isinstance(sequence, list):
+                raise TypeError(
+                    f"Training sequence at index {sequence_index} must be a list"
+                )
+            copied_sequence: List[int] = []
+            for token_index, token_id in enumerate(sequence):
+                if not isinstance(token_id, int) or isinstance(token_id, bool):
+                    raise TypeError(
+                        f"Token ID at sequence {sequence_index}, index {token_index} "
+                        "must be an integer"
+                    )
+                if not 0 <= token_id <= 255:
+                    raise ValueError(
+                        f"Token ID {token_id} at sequence {sequence_index}, "
+                        f"index {token_index} is outside the base byte range 0-255"
+                    )
+                copied_sequence.append(token_id)
+            sequences.append(copied_sequence)
 
         # Start from the initial 256-byte vocabulary
         next_id: int = 256

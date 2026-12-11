@@ -253,6 +253,16 @@ def test_train_empty_list_raises_and_remains_untrained() -> None:
     assert tok.vocab_size == 256
 
 
+@pytest.mark.parametrize(
+    "texts",
+    ["AB", ("A", "B"), None],
+)
+def test_train_rejects_non_list_corpus(texts: object) -> None:
+    tok = ByteForgeTokenizer(vocab_size=500, min_frequency=1)
+    with pytest.raises(TypeError, match="texts must be a list of strings"):
+        tok.train(texts)  # type: ignore[arg-type]
+
+
 def test_train_non_string_raises() -> None:
     """Training with non-string elements raises TypeError."""
     tok = ByteForgeTokenizer(vocab_size=500, min_frequency=1)

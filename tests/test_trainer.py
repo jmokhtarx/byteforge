@@ -150,6 +150,37 @@ class TestBPETrainer:
         trainer.train(original)
         assert original == [[65, 66], [67, 68]], "Caller input was mutated!"
 
+    @pytest.mark.parametrize(
+        ("token_id", "exception"),
+        [
+            (-1, ValueError),
+            (256, ValueError),
+            (True, TypeError),
+            (65.5, TypeError),
+        ],
+    )
+    def test_rejects_invalid_training_ids(
+        self, token_id: object, exception: type[Exception]
+    ) -> None:
+        trainer = BPETrainer(vocab_size=300, min_frequency=1)
+        with pytest.raises(exception, match="Token ID"):
+            trainer.train([[token_id]])  # type: ignore[list-item]
+
+    @pytest.mark.parametrize(
+        ("training_sequences", "message"),
+        [
+            (([65, 66],), "training_sequences must be a list"),
+            ("AB", "training_sequences must be a list"),
+            (["AB"], "Training sequence at index 0 must be a list"),
+        ],
+    )
+    def test_rejects_malformed_training_sequences(
+        self, training_sequences: object, message: str
+    ) -> None:
+        trainer = BPETrainer(vocab_size=300, min_frequency=1)
+        with pytest.raises(TypeError, match=message):
+            trainer.train(training_sequences)  # type: ignore[arg-type]
+
     def test_generates_unique_ids(self) -> None:
         trainer = BPETrainer(vocab_size=500, min_frequency=1)
         result = trainer.train([[65, 66]])

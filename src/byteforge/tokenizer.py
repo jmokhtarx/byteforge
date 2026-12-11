@@ -176,6 +176,8 @@ class ByteForgeTokenizer:
         ValueError
             If *texts* is empty.
         """
+        if not isinstance(texts, list):
+            raise TypeError("texts must be a list of strings")
         if not texts:
             raise ValueError("texts must not be empty")
 
