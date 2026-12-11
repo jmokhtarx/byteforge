@@ -16,13 +16,16 @@ See the project README for goals, planned architecture, and status.
 
 from __future__ import annotations
 
-from .tokenizer import ByteForgeTokenizer, decode_bytes, encode_bytes
+from .tokenizer import ByteForgeTokenizer, TokenDetail, decode_bytes, encode_bytes
+from .trainer import MergeRecord
 
 __version__ = "0.1.0"
 
 __all__ = [
     "__version__",
     "ByteForgeTokenizer",
+    "TokenDetail",
+    "MergeRecord",
     "encode_bytes",
     "decode_bytes",
 ]

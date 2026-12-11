@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import sys
+from dataclasses import FrozenInstanceError
+
 import pytest
 
-from byteforge import ByteForgeTokenizer
+from byteforge import ByteForgeTokenizer, MergeRecord
 from byteforge.trainer import BPETrainer
 
 
@@ -372,3 +374,61 @@ class TestTokenizerBackendIntegration:
         # [256] should decode to "AB" if merge was learned
         decoded = tok.decode([256])
         assert decoded == "AB"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Hello ByteForge",
+        "مرحبا بالعالم",
+        "Hello مرحبا",
+        "café 日本語 😀 🧪",
+    ],
+)
+def test_tokenize_with_details_reconstructs_exact_utf8_bytes(text: str) -> None:
+    tok = ByteForgeTokenizer(vocab_size=300, min_frequency=1)
+    tok.train([text])
+
+    details = tok.tokenize_with_details(text)
+    encoded = tok.encode(text)
+
+    assert tuple(detail.token_id for detail in details) == tuple(encoded)
+    assert b"".join(detail.raw_bytes for detail in details) == text.encode("utf-8")
+    assert tok.decode(list(encoded)) == text
+    assert all(detail.display for detail in details)
+
+
+def test_token_details_preserve_tokens_that_split_utf8_characters() -> None:
+    tok = ByteForgeTokenizer(vocab_size=257, min_frequency=1)
+    tok.train(["€€"])
+
+    details = tok.tokenize_with_details("€€")
+    continuation_byte_token = next(
+        detail for detail in details if detail.token_id == 256
+    )
+
+    assert continuation_byte_token.raw_bytes == b"\x82\xac"
+    assert continuation_byte_token.display == r"\x82\xac"
+    assert b"".join(detail.raw_bytes for detail in details) == "€€".encode("utf-8")
+
+
+def test_merge_property_preserves_order_and_is_read_only() -> None:
+    tok = ByteForgeTokenizer(vocab_size=500, min_frequency=1)
+    tok.train(["ABC"])
+
+    assert tok.merges == (
+        MergeRecord(65, 66, 256, 1, 0),
+        MergeRecord(256, 67, 257, 1, 1),
+    )
+    with pytest.raises(FrozenInstanceError):
+        tok.merges[0].rank = 9  # type: ignore[misc]
+    with pytest.raises(AttributeError):
+        tok.merges = ()  # type: ignore[misc]
+
+
+def test_tokenize_with_details_escapes_html_sensitive_and_control_characters() -> None:
+    tok = ByteForgeTokenizer(vocab_size=256)
+
+    details = tok.tokenize_with_details("<&\x00")
+
+    assert "".join(detail.display for detail in details) == r"\u003c\u0026\u0000"

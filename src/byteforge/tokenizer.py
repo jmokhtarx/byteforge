@@ -7,6 +7,8 @@ and decoding with BPE. Regex-based pre-tokenization is not implemented.
 
 from __future__ import annotations
 
+import unicodedata
+from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Optional
 
@@ -15,6 +17,40 @@ from .encoder import encode as _encode
 from .trainer import BPETrainer, MergeRecord, BPETrainerResult
 from .utils import bytes_to_ids, ids_to_bytes, string_to_bytes, bytes_to_string
 from .vocabulary import ByteVocabulary
+
+
+@dataclass(frozen=True)
+class TokenDetail:
+    """Byte-exact details for one encoded token.
+
+    ``display`` is plain text with invalid UTF-8 bytes and non-printing or
+    markup-sensitive characters escaped. Render it as text, not as HTML.
+    """
+
+    token_id: int
+    raw_bytes: bytes
+    display: str
+
+
+def _safe_token_display(raw_bytes: bytes) -> str:
+    """Return readable text or an escaped byte representation for UI display."""
+    try:
+        decoded = raw_bytes.decode("utf-8")
+    except UnicodeDecodeError:
+        return "".join(f"\\x{byte:02x}" for byte in raw_bytes)
+
+    escaped: list[str] = []
+    for character in decoded:
+        codepoint = ord(character)
+        category = unicodedata.category(character)
+        if character in "\\<>&\"'" or category.startswith("C"):
+            if codepoint <= 0xFFFF:
+                escaped.append(f"\\u{codepoint:04x}")
+            else:
+                escaped.append(f"\\U{codepoint:08x}")
+        else:
+            escaped.append(character)
+    return "".join(escaped)
 
 
 def encode_bytes(text: str) -> List[int]:
@@ -144,6 +180,11 @@ class ByteForgeTokenizer:
     def min_frequency(self) -> int:
         """Minimum frequency threshold used during training."""
         return self._min_frequency
+
+    @property
+    def merges(self) -> tuple[MergeRecord, ...]:
+        """Learned merges in rank order as an immutable tuple."""
+        return self._merges
 
     # ------------------------------------------------------------------
     # Training
@@ -277,6 +318,65 @@ class ByteForgeTokenizer:
     # ------------------------------------------------------------------
     # Decoding
     # ------------------------------------------------------------------
+
+    def tokenize_with_details(self, text: str) -> tuple[TokenDetail, ...]:
+        """Encode text and return each token's ID and exact byte sequence.
+
+        Tokens are byte-level units and may split UTF-8 characters. ``display``
+        therefore escapes invalid UTF-8 byte sequences rather than decoding
+        token bytes independently. No character offsets are inferred.
+
+        Raises
+        ------
+        TypeError
+            If *text* is not a string.
+        """
+        if not isinstance(text, str):
+            raise TypeError(f"Expected a string, got {type(text).__name__}")
+
+        token_ids = self.encode(text)
+        merge_by_id = {merge.new_id: merge for merge in self._merges}
+        byte_cache: dict[int, bytes] = {}
+
+        def token_bytes(token_id: int) -> bytes:
+            pending: set[int] = set()
+            stack: list[tuple[int, bool]] = [(token_id, False)]
+            while stack:
+                current_id, expanded = stack.pop()
+                if current_id < 256:
+                    byte_cache[current_id] = bytes((current_id,))
+                    continue
+                if current_id in byte_cache:
+                    continue
+
+                merge = merge_by_id.get(current_id)
+                if merge is None:
+                    raise ValueError(f"No merge record for token ID {current_id}")
+                if expanded:
+                    byte_cache[current_id] = (
+                        byte_cache[merge.left_id] + byte_cache[merge.right_id]
+                    )
+                    pending.discard(current_id)
+                    continue
+                if current_id in pending:
+                    raise ValueError("Merge records contain a cycle")
+
+                pending.add(current_id)
+                stack.append((current_id, True))
+                stack.append((merge.right_id, False))
+                stack.append((merge.left_id, False))
+
+            return byte_cache[token_id]
+
+        return tuple(
+            TokenDetail(
+                token_id=token_id,
+                raw_bytes=raw_bytes,
+                display=_safe_token_display(raw_bytes),
+            )
+            for token_id in token_ids
+            for raw_bytes in (token_bytes(token_id),)
+        )
 
     def decode(self, token_ids: List[int]) -> str:
         """Decode token IDs back into text, reversing learned BPE merges.
