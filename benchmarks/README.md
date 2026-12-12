@@ -85,3 +85,28 @@ JSON records the Python version, operating system, available CPU information,
 seed, workload sizes, vocabulary settings, repetition counts, per-backend
 preprocessing notes, alternating backend order, and measured values. The
 default `benchmark-results.json` is ignored by Git as a generated local result.
+
+## Playground model quality comparison
+
+`run_reference_benchmark` evaluates the fixed 82-case set against GPT-2 using
+`tiktoken`. It verifies deterministic ByteForge IDs, token-detail consistency,
+valid IDs, and exact text/byte round trips. The Playground model uses a locally
+bundled corpus, minimum frequency 2, and a target vocabulary of 1536; it learns
+fewer entries when no eligible pairs remain. Training time is measured as a
+median of fresh runs. Training memory uses `tracemalloc` and therefore reports
+Python-managed peak allocations, not total process RSS or native allocations.
+
+Run it from the repository root with:
+
+```cmd
+py -m benchmarks.run_reference_benchmark --warmups 2 --repetitions 7 --json-out benchmark-results.json
+```
+
+The `quality-baseline-results.json` artifact records the original 103-example
+corpus and vocabulary target 768; `quality-final-results.json` records the
+expanded corpus and current target. Both use the same fixed evaluation set.
+An experiment with Unicode-aware word, whitespace, and punctuation boundaries
+was not retained: at target vocabulary 768 it did not improve English token
+counts and reduced measured encode throughput by about 28%. ByteForge therefore
+continues to apply BPE to complete UTF-8 byte sequences, avoiding an unproven
+restriction on cross-boundary merges.

@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import gc
 import json
+import os
+import platform
 import statistics
 import sys
 import time
+import tracemalloc
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
@@ -23,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from byteforge_api.main import build_demo_tokenizer  # noqa: E402
+from byteforge_api.training_data import DEMO_CORPUS  # noqa: E402
 from benchmarks.reference_cases import REFERENCE_CASES  # noqa: E402
 
 GROUPS = ("arabic", "english", "mixed", "unicode", "edge_cases", "overall")
@@ -58,6 +63,22 @@ def median_batch_seconds(operation: Any, *, warmups: int, repetitions: int) -> f
         operation()
         samples.append(time.perf_counter() - start)
     return statistics.median(samples)
+
+
+def median_training_peak_bytes(repetitions: int) -> int:
+    """Measure median Python-managed peak allocation during fresh training runs."""
+    peaks = []
+    for _ in range(repetitions):
+        gc.collect()
+        tracemalloc.start()
+        try:
+            tokenizer = build_demo_tokenizer()
+            _, peak_bytes = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        peaks.append(peak_bytes)
+        del tokenizer
+    return int(statistics.median(peaks))
 
 
 def summarize(
@@ -105,6 +126,12 @@ def run(warmups: int = 2, repetitions: int = 7) -> dict[str, Any]:
     if repetitions < 1:
         raise ValueError("repetitions must be at least 1")
 
+    training_seconds = median_batch_seconds(
+        build_demo_tokenizer,
+        warmups=warmups,
+        repetitions=repetitions,
+    )
+    training_peak_bytes = median_training_peak_bytes(repetitions)
     tokenizer = build_demo_tokenizer()
     gpt2 = tiktoken.get_encoding("gpt2")
 
@@ -207,17 +234,36 @@ def run(warmups: int = 2, repetitions: int = 7) -> dict[str, Any]:
             }
         )
     return {
+        "environment": {
+            "python": platform.python_version(),
+            "implementation": platform.python_implementation(),
+            "platform": platform.platform(),
+            "processor": platform.processor() or None,
+            "logical_cpu_count": os.cpu_count(),
+        },
         "config": {
             "cases": len(REFERENCE_CASES),
             "byteforge_vocab_target": tokenizer.target_vocab_size,
             "byteforge_min_frequency": tokenizer.min_frequency,
             "byteforge_actual_vocab_size": tokenizer.vocab_size,
             "byteforge_learned_merges": len(tokenizer.merges),
+            "training_corpus_examples": len(DEMO_CORPUS),
+            "training_corpus_utf8_bytes": sum(
+                len(text.encode("utf-8")) for text in DEMO_CORPUS
+            ),
             "reference_encoding": "tiktoken gpt2",
             "warmups": warmups,
             "repetitions": repetitions,
             "timer": "perf_counter; median full-batch encode time",
             "difference_percent_denominator": "GPT-2 token count",
+        },
+        "training": {
+            "median_seconds": training_seconds,
+            "median_python_peak_allocated_bytes": training_peak_bytes,
+            "memory_measurement": (
+                "tracemalloc peak during training; excludes Python interpreter "
+                "baseline, process RSS, and native allocations"
+            ),
         },
         "categories": summaries,
         "english_subcategories": english_breakdown,
@@ -231,6 +277,13 @@ def print_report(result: dict[str, Any]) -> None:
         f"82-case comparison | ByteForge vocab {config['byteforge_actual_vocab_size']} "
         f"({config['byteforge_learned_merges']} merges) | "
         f"warmups={config['warmups']} repetitions={config['repetitions']}"
+    )
+    training = result["training"]
+    print(
+        f"Training median: {training['median_seconds']:.6f}s | "
+        f"peak Python allocation: "
+        f"{training['median_python_peak_allocated_bytes'] / 1_048_576:.3f} MiB "
+        "(tracemalloc; process/native memory excluded)"
     )
     print(
         "category     cases   bytes   BF tokens  GPT-2 tokens  BF tok/byte  "
@@ -321,7 +374,8 @@ def main() -> None:
     print_report(result)
     if args.json_out:
         args.json_out.write_text(
-            json.dumps(result, ensure_ascii=False, indent=2) + "\n"
+            json.dumps(result, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
         )
         print(f"\nJSON results written to {args.json_out}")
 

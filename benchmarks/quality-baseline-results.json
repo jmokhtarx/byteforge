@@ -1,0 +1,290 @@
+{
+  "environment": {
+    "python": "3.14.6",
+    "implementation": "CPython",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+    "logical_cpu_count": 8
+  },
+  "config": {
+    "cases": 82,
+    "byteforge_vocab_target": 768,
+    "byteforge_min_frequency": 2,
+    "byteforge_actual_vocab_size": 768,
+    "byteforge_learned_merges": 512,
+    "reference_encoding": "tiktoken gpt2",
+    "warmups": 2,
+    "repetitions": 7,
+    "timer": "perf_counter; median full-batch encode time",
+    "difference_percent_denominator": "GPT-2 token count",
+    "training_corpus_examples": 103,
+    "training_corpus_utf8_bytes": 6762
+  },
+  "training": {
+    "median_seconds": 0.02139290000195615,
+    "median_python_peak_allocated_bytes": 2214469,
+    "memory_measurement": "tracemalloc peak during training; excludes Python interpreter baseline, process RSS, and native allocations"
+  },
+  "categories": [
+    {
+      "category": "arabic",
+      "cases": 14,
+      "utf8_bytes": 1436,
+      "byteforge_tokens": 599,
+      "gpt2_tokens": 802,
+      "token_difference_byteforge_minus_gpt2": -203,
+      "difference_percent_of_gpt2": -25.311720698254366,
+      "fewer_tokens": "ByteForge",
+      "byteforge": {
+        "tokens_per_byte": 0.4171309192200557,
+        "bytes_per_token": 2.3973288814691154,
+        "encoding_seconds_median": 0.005379500005801674,
+        "throughput_bytes_per_second": 266939.3063391217
+      },
+      "gpt2": {
+        "tokens_per_byte": 0.5584958217270195,
+        "bytes_per_token": 1.7905236907730673,
+        "encoding_seconds_median": 0.00013900000340072438,
+        "throughput_bytes_per_second": 10330934.999045594
+      }
+    },
+    {
+      "category": "english",
+      "cases": 30,
+      "utf8_bytes": 2539,
+      "byteforge_tokens": 1400,
+      "gpt2_tokens": 641,
+      "token_difference_byteforge_minus_gpt2": 759,
+      "difference_percent_of_gpt2": 118.40873634945397,
+      "fewer_tokens": "GPT-2",
+      "byteforge": {
+        "tokens_per_byte": 0.5513981882630957,
+        "bytes_per_token": 1.8135714285714286,
+        "encoding_seconds_median": 0.01138649999484187,
+        "throughput_bytes_per_second": 222983.35758575305
+      },
+      "gpt2": {
+        "tokens_per_byte": 0.25246159905474597,
+        "bytes_per_token": 3.9609984399375975,
+        "encoding_seconds_median": 0.0002182000025641173,
+        "throughput_bytes_per_second": 11636113.520456644
+      }
+    },
+    {
+      "category": "mixed",
+      "cases": 10,
+      "utf8_bytes": 669,
+      "byteforge_tokens": 299,
+      "gpt2_tokens": 300,
+      "token_difference_byteforge_minus_gpt2": -1,
+      "difference_percent_of_gpt2": -0.3333333333333333,
+      "fewer_tokens": "ByteForge",
+      "byteforge": {
+        "tokens_per_byte": 0.4469357249626308,
+        "bytes_per_token": 2.237458193979933,
+        "encoding_seconds_median": 0.003734099998837337,
+        "throughput_bytes_per_second": 179159.6369160714
+      },
+      "gpt2": {
+        "tokens_per_byte": 0.4484304932735426,
+        "bytes_per_token": 2.23,
+        "encoding_seconds_median": 7.510000432375818e-05,
+        "throughput_bytes_per_second": 8908121.990458516
+      }
+    },
+    {
+      "category": "unicode",
+      "cases": 10,
+      "utf8_bytes": 432,
+      "byteforge_tokens": 356,
+      "gpt2_tokens": 239,
+      "token_difference_byteforge_minus_gpt2": 117,
+      "difference_percent_of_gpt2": 48.95397489539749,
+      "fewer_tokens": "GPT-2",
+      "byteforge": {
+        "tokens_per_byte": 0.8240740740740741,
+        "bytes_per_token": 1.2134831460674158,
+        "encoding_seconds_median": 0.0033594999986235052,
+        "throughput_bytes_per_second": 128590.56412472221
+      },
+      "gpt2": {
+        "tokens_per_byte": 0.5532407407407407,
+        "bytes_per_token": 1.8075313807531381,
+        "encoding_seconds_median": 6.299999949987978e-05,
+        "throughput_bytes_per_second": 6857142.911577712
+      }
+    },
+    {
+      "category": "edge_cases",
+      "cases": 18,
+      "utf8_bytes": 23185,
+      "byteforge_tokens": 17982,
+      "gpt2_tokens": 5380,
+      "token_difference_byteforge_minus_gpt2": 12602,
+      "difference_percent_of_gpt2": 234.23791821561338,
+      "fewer_tokens": "GPT-2",
+      "byteforge": {
+        "tokens_per_byte": 0.7755876644382144,
+        "bytes_per_token": 1.2893449004560116,
+        "encoding_seconds_median": 0.023857699998188764,
+        "throughput_bytes_per_second": 971803.6525633304
+      },
+      "gpt2": {
+        "tokens_per_byte": 0.232046581841708,
+        "bytes_per_token": 4.309479553903346,
+        "encoding_seconds_median": 0.0017841000008047558,
+        "throughput_bytes_per_second": 12995347.788544318
+      }
+    },
+    {
+      "category": "overall",
+      "cases": 82,
+      "utf8_bytes": 28261,
+      "byteforge_tokens": 20636,
+      "gpt2_tokens": 7362,
+      "token_difference_byteforge_minus_gpt2": 13274,
+      "difference_percent_of_gpt2": 180.30426514534093,
+      "fewer_tokens": "GPT-2",
+      "byteforge": {
+        "tokens_per_byte": 0.7301935529528325,
+        "bytes_per_token": 1.3694999030819925,
+        "encoding_seconds_median": 0.04715759999817237,
+        "throughput_bytes_per_second": 599288.3437896601
+      },
+      "gpt2": {
+        "tokens_per_byte": 0.2605003361522947,
+        "bytes_per_token": 3.8387666395001356,
+        "encoding_seconds_median": 0.0025157999989460222,
+        "throughput_bytes_per_second": 11233404.885857286
+      }
+    }
+  ],
+  "english_subcategories": [
+    {
+      "category": "case",
+      "cases": 2,
+      "utf8_bytes": 105,
+      "byteforge_tokens": 73,
+      "gpt2_tokens": 28,
+      "byteforge_tokens_per_byte": 0.6952380952380952,
+      "gpt2_tokens_per_byte": 0.26666666666666666,
+      "difference_percent_of_gpt2": 160.71428571428572
+    },
+    {
+      "category": "code",
+      "cases": 3,
+      "utf8_bytes": 271,
+      "byteforge_tokens": 170,
+      "gpt2_tokens": 89,
+      "byteforge_tokens_per_byte": 0.6273062730627307,
+      "gpt2_tokens_per_byte": 0.3284132841328413,
+      "difference_percent_of_gpt2": 91.01123595505618
+    },
+    {
+      "category": "common",
+      "cases": 3,
+      "utf8_bytes": 168,
+      "byteforge_tokens": 73,
+      "gpt2_tokens": 41,
+      "byteforge_tokens_per_byte": 0.43452380952380953,
+      "gpt2_tokens_per_byte": 0.24404761904761904,
+      "difference_percent_of_gpt2": 78.04878048780488
+    },
+    {
+      "category": "contractions",
+      "cases": 2,
+      "utf8_bytes": 124,
+      "byteforge_tokens": 66,
+      "gpt2_tokens": 35,
+      "byteforge_tokens_per_byte": 0.532258064516129,
+      "gpt2_tokens_per_byte": 0.28225806451612906,
+      "difference_percent_of_gpt2": 88.57142857142857
+    },
+    {
+      "category": "long",
+      "cases": 2,
+      "utf8_bytes": 700,
+      "byteforge_tokens": 348,
+      "gpt2_tokens": 129,
+      "byteforge_tokens_per_byte": 0.49714285714285716,
+      "gpt2_tokens_per_byte": 0.18428571428571427,
+      "difference_percent_of_gpt2": 169.7674418604651
+    },
+    {
+      "category": "numbers",
+      "cases": 2,
+      "utf8_bytes": 115,
+      "byteforge_tokens": 89,
+      "gpt2_tokens": 52,
+      "byteforge_tokens_per_byte": 0.7739130434782608,
+      "gpt2_tokens_per_byte": 0.45217391304347826,
+      "difference_percent_of_gpt2": 71.15384615384616
+    },
+    {
+      "category": "punctuation",
+      "cases": 2,
+      "utf8_bytes": 92,
+      "byteforge_tokens": 66,
+      "gpt2_tokens": 42,
+      "byteforge_tokens_per_byte": 0.717391304347826,
+      "gpt2_tokens_per_byte": 0.45652173913043476,
+      "difference_percent_of_gpt2": 57.142857142857146
+    },
+    {
+      "category": "rare",
+      "cases": 3,
+      "utf8_bytes": 222,
+      "byteforge_tokens": 127,
+      "gpt2_tokens": 56,
+      "byteforge_tokens_per_byte": 0.5720720720720721,
+      "gpt2_tokens_per_byte": 0.25225225225225223,
+      "difference_percent_of_gpt2": 126.78571428571429
+    },
+    {
+      "category": "short",
+      "cases": 3,
+      "utf8_bytes": 80,
+      "byteforge_tokens": 36,
+      "gpt2_tokens": 20,
+      "byteforge_tokens_per_byte": 0.45,
+      "gpt2_tokens_per_byte": 0.25,
+      "difference_percent_of_gpt2": 80.0
+    },
+    {
+      "category": "technical",
+      "cases": 3,
+      "utf8_bytes": 330,
+      "byteforge_tokens": 158,
+      "gpt2_tokens": 53,
+      "byteforge_tokens_per_byte": 0.47878787878787876,
+      "gpt2_tokens_per_byte": 0.1606060606060606,
+      "difference_percent_of_gpt2": 198.11320754716982
+    },
+    {
+      "category": "unseen",
+      "cases": 2,
+      "utf8_bytes": 162,
+      "byteforge_tokens": 92,
+      "gpt2_tokens": 33,
+      "byteforge_tokens_per_byte": 0.5679012345679012,
+      "gpt2_tokens_per_byte": 0.2037037037037037,
+      "difference_percent_of_gpt2": 178.78787878787878
+    },
+    {
+      "category": "urls_paths",
+      "cases": 3,
+      "utf8_bytes": 170,
+      "byteforge_tokens": 102,
+      "gpt2_tokens": 63,
+      "byteforge_tokens_per_byte": 0.6,
+      "gpt2_tokens_per_byte": 0.37058823529411766,
+      "difference_percent_of_gpt2": 61.904761904761905
+    }
+  ],
+  "baseline_definition": {
+    "corpus_examples": 103,
+    "vocabulary_target": 768,
+    "minimum_frequency": 2,
+    "reference_dataset": "unchanged fixed 82-case benchmarks/reference_cases.py"
+  }
+}

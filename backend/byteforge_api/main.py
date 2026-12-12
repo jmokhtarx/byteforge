@@ -12,7 +12,7 @@ from byteforge import ByteForgeTokenizer
 from byteforge.trainer import BPETrainerResult, BPETrainingTrace
 from byteforge_api.training_data import DEMO_CORPUS
 
-DEMO_VOCAB_SIZE = 768
+DEMO_VOCAB_SIZE = 1536
 DEMO_MIN_FREQUENCY = 2
 
 
