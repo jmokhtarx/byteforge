@@ -81,6 +81,50 @@ def decode(token_ids: List[int], merges: List[MergeRecord]) -> bytes:
                 f"{type(merge).__name__} at index {i}"
             )
 
+    merge_by_id: dict[int, tuple[int, int]] = {}
+    canonical = True
+    for rank, merge in enumerate(merges):
+        if (
+            not isinstance(merge.rank, int)
+            or isinstance(merge.rank, bool)
+            or not isinstance(merge.new_id, int)
+            or isinstance(merge.new_id, bool)
+            or not isinstance(merge.left_id, int)
+            or isinstance(merge.left_id, bool)
+            or not isinstance(merge.right_id, int)
+            or isinstance(merge.right_id, bool)
+            or merge.left_id < 0
+            or merge.right_id < 0
+            or merge.rank != rank
+            or merge.new_id != 256 + rank
+            or merge.left_id >= merge.new_id
+            or merge.right_id >= merge.new_id
+        ):
+            canonical = False
+            break
+        merge_by_id[merge.new_id] = (merge.left_id, merge.right_id)
+
+    if canonical:
+        # Valid trainer output is a dependency-ordered merge tree. Expanding
+        # each input token once avoids rescanning the whole sequence per merge.
+        byte_values = bytearray()
+        for token_id in token_ids:
+            pending = [token_id]
+            while pending:
+                current_id = pending.pop()
+                if current_id < 256:
+                    byte_values.append(current_id)
+                    continue
+                children = merge_by_id.get(current_id)
+                if children is None:
+                    raise ValueError(
+                        f"Token ID {current_id} could not be fully decomposed "
+                        "into base bytes; remaining merged tokens remain"
+                    )
+                pending.append(children[1])
+                pending.append(children[0])
+        return bytes(byte_values)
+
     # Start with the encoded token IDs and reverse merges in opposite rank order
     # (last merge first = reverse of encoder's rank order)
     result = list(token_ids)

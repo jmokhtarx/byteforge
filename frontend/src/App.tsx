@@ -19,8 +19,10 @@ import {
 } from "lucide-react";
 import { tokenizeText } from "./api/tokenizer";
 import type { TokenDetail } from "./api/tokenizer";
+import MergeExplorer from "./components/MergeExplorer";
 
 type EngineStatus = "idle" | "waiting" | "loading" | "ready" | "error";
+type PlaygroundView = "tokenizer" | "merges";
 
 const stagger = {
   hidden: { opacity: 0, y: 10 },
@@ -81,15 +83,28 @@ function TopBar({ status }: { status: EngineStatus }) {
   );
 }
 
-function Sidebar() {
+function Sidebar({
+  activeView,
+  onChangeView,
+}: {
+  activeView: PlaygroundView;
+  onChangeView: (view: PlaygroundView) => void;
+}) {
   return (
     <aside className="sidebar">
       <div className="sidebar-section-label">WORKSPACE</div>
-      <button className="side-nav active">
+      <button
+        className={`side-nav${activeView === "tokenizer" ? " active" : ""}`}
+        onClick={() => onChangeView("tokenizer")}
+      >
         <Braces size={17} /> Tokenizer <span className="nav-dot" />
       </button>
-      <button className="side-nav" disabled>
-        <Layers3 size={17} /> Merge explorer <span className="soon">SOON</span>
+      <button
+        className={`side-nav${activeView === "merges" ? " active" : ""}`}
+        onClick={() => onChangeView("merges")}
+      >
+        <Layers3 size={17} /> Merge explorer
+        {activeView === "merges" && <span className="nav-dot" />}
       </button>
       <button className="side-nav" disabled>
         <Database size={17} /> Vocabulary <span className="soon">SOON</span>
@@ -423,6 +438,7 @@ function Inspector({ token }: { token: TokenDetail | null }) {
 }
 
 export default function App() {
+  const [activeView, setActiveView] = useState<PlaygroundView>("tokenizer");
   const [text, setText] = useState("");
   const [status, setStatus] = useState<EngineStatus>("idle");
   const [tokens, setTokens] = useState<TokenDetail[] | null>(null);
@@ -486,17 +502,23 @@ export default function App() {
     <div className="app-shell">
       <TopBar status={status} />
       <div className="app-body">
-        <Sidebar />
-        <Workspace
-          text={text}
-          status={status}
-          tokens={tokens}
-          selectedIndex={selectedIndex}
-          errorMessage={errorMessage}
-          onTextChange={handleTextChange}
-          onSelectToken={setSelectedIndex}
-        />
-        <Inspector token={selectedToken} />
+        <Sidebar activeView={activeView} onChangeView={setActiveView} />
+        {activeView === "tokenizer" ? (
+          <>
+            <Workspace
+              text={text}
+              status={status}
+              tokens={tokens}
+              selectedIndex={selectedIndex}
+              errorMessage={errorMessage}
+              onTextChange={handleTextChange}
+              onSelectToken={setSelectedIndex}
+            />
+            <Inspector token={selectedToken} />
+          </>
+        ) : (
+          <MergeExplorer onEngineStatusChange={setStatus} />
+        )}
       </div>
     </div>
   );

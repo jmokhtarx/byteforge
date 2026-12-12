@@ -207,6 +207,49 @@ class TestBPETrainer:
         assert result.merges[0].left_id == 0
         assert result.merges[0].right_id == 1
 
+    def test_incremental_training_matches_full_rescan_reference(self) -> None:
+        """Pair counts and snapshots stay exact for overlapping corpus pairs."""
+        corpora = [
+            [[65, 65, 65, 65], [65, 65, 65]],
+            [[0, 1, 0, 2, 0, 1], [1, 0, 1, 0]],
+            [[3, 4, 3, 4, 3, 4], [4, 3, 4, 3]],
+        ]
+
+        for corpus in corpora:
+            current = [list(sequence) for sequence in corpus]
+            expected_merges: list[MergeRecord] = []
+            expected_snapshots: list[tuple[tuple[int, ...], ...]] = []
+            while len(expected_merges) < 12:
+                counts: dict[tuple[int, int], int] = {}
+                for sequence in current:
+                    for pair, count in get_pair_counts(sequence).items():
+                        counts[pair] = counts.get(pair, 0) + count
+                if not counts:
+                    break
+                pair, frequency = min(
+                    counts.items(), key=lambda item: (-item[1], item[0])
+                )
+                record = MergeRecord(
+                    pair[0],
+                    pair[1],
+                    256 + len(expected_merges),
+                    frequency,
+                    len(expected_merges),
+                )
+                expected_merges.append(record)
+                current = [
+                    merge_pair(sequence, pair, record.new_id) for sequence in current
+                ]
+                expected_snapshots.append(
+                    tuple(tuple(sequence) for sequence in current)
+                )
+
+            result, trace = BPETrainer(
+                vocab_size=268, min_frequency=1
+            ).train_with_trace(corpus)
+            assert list(result.merges) == expected_merges
+            assert [step.sequences_after for step in trace.steps] == expected_snapshots
+
     def test_rejects_invalid_vocab_size(self) -> None:
         with pytest.raises((TypeError, ValueError)):
             BPETrainer(vocab_size=200, min_frequency=1)  # < 256

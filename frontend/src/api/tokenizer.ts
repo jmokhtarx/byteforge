@@ -2,6 +2,12 @@ export interface TokenDetail {
   token_id: number;
   raw_bytes: number[];
   display: string;
+  parents: TokenParentDetail[] | null;
+}
+
+export interface TokenParentDetail {
+  token_id: number;
+  display: string;
 }
 
 interface TokenizeResponse {
@@ -25,10 +31,32 @@ function parseToken(value: unknown): TokenDetail {
     throw new Error("The tokenizer API returned an invalid token detail.");
   }
 
+  const parents = value.parents;
+  if (
+    parents !== undefined &&
+    parents !== null &&
+    (!Array.isArray(parents) ||
+      parents.length !== 2 ||
+      !parents.every(
+        (parent) =>
+          isRecord(parent) &&
+          Number.isInteger(parent.token_id) &&
+          typeof parent.display === "string",
+      ))
+  ) {
+    throw new Error("The tokenizer API returned invalid token parent details.");
+  }
+
   return {
     token_id: value.token_id as number,
     raw_bytes: value.raw_bytes as number[],
     display: value.display,
+    parents: Array.isArray(parents)
+      ? parents.map((parent) => ({
+          token_id: (parent as Record<string, unknown>).token_id as number,
+          display: (parent as Record<string, unknown>).display as string,
+        }))
+      : null,
   };
 }
 

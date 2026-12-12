@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from byteforge.trainer import MergeRecord, BPETrainer
+from byteforge.trainer import MergeRecord, BPETrainer, merge_pair
 from byteforge.encoder import encode
 
 
@@ -76,6 +76,18 @@ class TestEncode:
         result = trainer.train([[65, 66, 67]])  # "AAB"-like sequence
         encoded = encode([65, 66, 67], result.merges)
         assert len(encoded) >= 1  # At minimum, first merge is applied
+
+    def test_priority_queue_encoding_matches_ordered_merge_passes(self) -> None:
+        training = [list(b"abababacabababac")]
+        merges = BPETrainer(vocab_size=270, min_frequency=1).train(training).merges
+        source = list(b"abababacababa")
+        expected = list(source)
+        for merge in merges:
+            expected = merge_pair(
+                expected, (merge.left_id, merge.right_id), merge.new_id
+            )
+
+        assert encode(source, merges) == expected
 
     def test_merge_preserves_order(self) -> None:
         # Verify token order is preserved during merging

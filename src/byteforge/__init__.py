@@ -17,7 +17,7 @@ See the project README for goals, planned architecture, and status.
 from __future__ import annotations
 
 from .tokenizer import ByteForgeTokenizer, TokenDetail, decode_bytes, encode_bytes
-from .trainer import MergeRecord
+from .trainer import BPETrainingStep, BPETrainingTrace, MergeRecord, PairFrequency
 
 __version__ = "0.1.0"
 
@@ -26,6 +26,9 @@ __all__ = [
     "ByteForgeTokenizer",
     "TokenDetail",
     "MergeRecord",
+    "PairFrequency",
+    "BPETrainingStep",
+    "BPETrainingTrace",
     "encode_bytes",
     "decode_bytes",
 ]

@@ -8,6 +8,7 @@ already implemented in ``merge_pair``.
 
 from __future__ import annotations
 
+import heapq
 from typing import List
 
 from .trainer import MergeRecord
@@ -67,11 +68,94 @@ def encode(ids: List[int], merges: List[MergeRecord]) -> List[int]:
                 f"{type(merge).__name__} at index {i}"
             )
 
-    # Apply each merge in rank order (0 = highest priority)
-    result = list(ids)
-    for merge in merges:
-        result = _apply_merge(result, merge.left_id, merge.right_id, merge.new_id)
+    merge_by_pair: dict[tuple[int, int], MergeRecord] = {}
+    canonical = True
+    for rank, merge in enumerate(merges):
+        pair = (merge.left_id, merge.right_id)
+        if (
+            not isinstance(merge.rank, int)
+            or isinstance(merge.rank, bool)
+            or not isinstance(merge.new_id, int)
+            or isinstance(merge.new_id, bool)
+            or not isinstance(merge.left_id, int)
+            or isinstance(merge.left_id, bool)
+            or not isinstance(merge.right_id, int)
+            or isinstance(merge.right_id, bool)
+            or merge.left_id < 0
+            or merge.right_id < 0
+            or merge.rank != rank
+            or merge.new_id != 256 + rank
+            or merge.left_id >= merge.new_id
+            or merge.right_id >= merge.new_id
+            or pair in merge_by_pair
+        ):
+            canonical = False
+            break
+        merge_by_pair[pair] = merge
 
+    if not canonical:
+        # Preserve the general-purpose list-order behavior for custom merge
+        # records that do not follow the trainer's rank and ID invariants.
+        result = list(ids)
+        for merge in merges:
+            result = _apply_merge(result, merge.left_id, merge.right_id, merge.new_id)
+        return result
+
+    if not ids or not merges:
+        return list(ids)
+
+    # Adjacent links plus a min-heap apply only currently possible merges,
+    # rather than scanning the entire sequence for every learned rule.
+    token_ids = list(ids)
+    previous = [index - 1 for index in range(len(ids))]
+    following = [index + 1 for index in range(len(ids))]
+    following[-1] = -1
+    active = [True] * len(ids)
+    candidates: list[tuple[int, int, int]] = []
+
+    def enqueue(left_node: int) -> None:
+        right_node = following[left_node]
+        if right_node < 0:
+            return
+        merge = merge_by_pair.get((token_ids[left_node], token_ids[right_node]))
+        if merge is not None:
+            heapq.heappush(candidates, (merge.rank, left_node, right_node))
+
+    for left_node in range(len(ids) - 1):
+        enqueue(left_node)
+
+    while candidates:
+        queued_rank, left_node, right_node = heapq.heappop(candidates)
+        if (
+            not active[left_node]
+            or not active[right_node]
+            or following[left_node] != right_node
+        ):
+            continue
+        merge = merge_by_pair.get((token_ids[left_node], token_ids[right_node]))
+        if merge is None:
+            continue
+        if merge.rank != queued_rank:
+            enqueue(left_node)
+            continue
+
+        after_node = following[right_node]
+        token_ids[left_node] = merge.new_id
+        active[right_node] = False
+        following[left_node] = after_node
+        if after_node >= 0:
+            previous[after_node] = left_node
+        before_node = previous[left_node]
+        if before_node >= 0:
+            enqueue(before_node)
+        enqueue(left_node)
+
+    result: list[int] = []
+    current = 0
+    while current >= 0:
+        if active[current]:
+            result.append(token_ids[current])
+        current = following[current]
     return result
 
 

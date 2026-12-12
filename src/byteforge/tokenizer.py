@@ -14,7 +14,12 @@ from typing import List, Optional
 
 from .decoder import decode as _decode
 from .encoder import encode as _encode
-from .trainer import BPETrainer, MergeRecord, BPETrainerResult
+from .trainer import (
+    BPETrainer,
+    BPETrainerResult,
+    BPETrainingTrace,
+    MergeRecord,
+)
 from .utils import bytes_to_ids, ids_to_bytes, string_to_bytes, bytes_to_string
 from .vocabulary import ByteVocabulary
 
@@ -217,6 +222,20 @@ class ByteForgeTokenizer:
         ValueError
             If *texts* is empty.
         """
+        self._train(texts, capture_trace=False)
+        return self
+
+    def train_with_trace(
+        self, texts: List[str]
+    ) -> tuple[BPETrainerResult, BPETrainingTrace]:
+        """Train with the same BPE loop and return its recorded step trace."""
+        result, trace = self._train(texts, capture_trace=True)
+        assert trace is not None
+        return result, trace
+
+    def _train(
+        self, texts: List[str], *, capture_trace: bool
+    ) -> tuple[BPETrainerResult, BPETrainingTrace | None]:
         if not isinstance(texts, list):
             raise TypeError("texts must be a list of strings")
         if not texts:
@@ -237,14 +256,18 @@ class ByteForgeTokenizer:
         trainer = BPETrainer(
             vocab_size=self._target_vocab_size, min_frequency=self._min_frequency
         )
-        result = trainer.train(training_sequences)
+        if capture_trace:
+            result, trace = trainer.train_with_trace(training_sequences)
+        else:
+            result = trainer.train(training_sequences)
+            trace = None
 
         # Store merges as immutable tuple
         self._trained = True
         self._merges = result.merges
         self._trainer_result = result
 
-        return self
+        return result, trace
 
     # ------------------------------------------------------------------
     # Encoding

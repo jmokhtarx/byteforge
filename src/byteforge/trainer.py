@@ -11,6 +11,7 @@ abstractions, and never mutates the caller's input data.
 
 from __future__ import annotations
 
+import heapq
 from dataclasses import dataclass
 from typing import List, Tuple, Dict
 
@@ -44,6 +45,36 @@ class MergeRecord:
     new_id: int
     frequency: int
     rank: int
+
+
+@dataclass(frozen=True)
+class PairFrequency:
+    """Observed corpus-wide frequency for one adjacent pair at a merge step."""
+
+    left_id: int
+    right_id: int
+    frequency: int
+
+
+@dataclass(frozen=True)
+class BPETrainingStep:
+    """Trace data captured for one successful merge selected by the trainer."""
+
+    rank: int
+    selected_pair: tuple[int, int]
+    frequency: int
+    new_id: int
+    new_token_bytes: bytes
+    top_pairs: tuple[PairFrequency, ...]
+    sequences_after: tuple[tuple[int, ...], ...]
+
+
+@dataclass(frozen=True)
+class BPETrainingTrace:
+    """Initial corpus sequences and snapshots after each actual merge."""
+
+    initial_sequences: tuple[tuple[int, ...], ...]
+    steps: tuple[BPETrainingStep, ...]
 
 
 # ---------------------------------------------------------------------------
@@ -208,6 +239,20 @@ class BPETrainer:
         ValueError
             If an ID is outside the base byte range 0–255.
         """
+        result, _ = self._train(training_sequences, capture_trace=False)
+        return result
+
+    def train_with_trace(
+        self, training_sequences: List[List[int]]
+    ) -> tuple["BPETrainerResult", BPETrainingTrace]:
+        """Train normally and also retain ordered pair counts and sequence snapshots."""
+        result, trace = self._train(training_sequences, capture_trace=True)
+        assert trace is not None
+        return result, trace
+
+    def _train(
+        self, training_sequences: List[List[int]], *, capture_trace: bool
+    ) -> tuple["BPETrainerResult", BPETrainingTrace | None]:
         if not isinstance(training_sequences, list):
             raise TypeError("training_sequences must be a list of lists of integers")
 
@@ -233,6 +278,16 @@ class BPETrainer:
                 copied_sequence.append(token_id)
             sequences.append(copied_sequence)
 
+        initial_sequences = (
+            tuple(tuple(sequence) for sequence in sequences) if capture_trace else ()
+        )
+        trace_steps: list[BPETrainingStep] = []
+        token_bytes = (
+            {token_id: bytes((token_id,)) for token_id in range(256)}
+            if capture_trace
+            else {}
+        )
+
         # Start from the initial 256-byte vocabulary
         next_id: int = 256
         merges: List[MergeRecord] = []
@@ -242,30 +297,83 @@ class BPETrainer:
         final_vocab_size = 256
         stopping_reason: str | None = None
 
-        # Main training loop
+        # Store sequences as linked token nodes. A merge only changes the
+        # neighboring pair counts, so neither counts nor sequences need to be
+        # rescanned in full after every merge.
+        token_ids: list[int] = []
+        previous: list[int] = []
+        following: list[int] = []
+        active: list[bool] = []
+        sequence_starts: list[int] = []
+        for sequence in sequences:
+            start = len(token_ids)
+            sequence_starts.append(start if sequence else -1)
+            for offset, token_id in enumerate(sequence):
+                node = len(token_ids)
+                token_ids.append(token_id)
+                previous.append(node - 1 if offset else -1)
+                following.append(node + 1 if offset + 1 < len(sequence) else -1)
+                active.append(True)
+
+        counts: dict[Tuple[int, int], int] = {}
+        occurrences: dict[Tuple[int, int], set[int]] = {}
+        for node, next_node in enumerate(following):
+            if next_node < 0:
+                continue
+            pair = (token_ids[node], token_ids[next_node])
+            counts[pair] = counts.get(pair, 0) + 1
+            occurrences.setdefault(pair, set()).add(node)
+        pair_heap = [
+            (-frequency, pair[0], pair[1]) for pair, frequency in counts.items()
+        ]
+        heapq.heapify(pair_heap)
+
+        def snapshot_sequences() -> tuple[tuple[int, ...], ...]:
+            snapshots: list[tuple[int, ...]] = []
+            for start in sequence_starts:
+                current = start
+                sequence_snapshot: list[int] = []
+                while current >= 0:
+                    sequence_snapshot.append(token_ids[current])
+                    current = following[current]
+                snapshots.append(tuple(sequence_snapshot))
+            return tuple(snapshots)
+
+        def adjust_edge(
+            left_node: int, delta: int, pending: dict[Tuple[int, int], int]
+        ) -> None:
+            right_node = following[left_node]
+            if right_node < 0:
+                return
+            pair = (token_ids[left_node], token_ids[right_node])
+            pair_nodes = occurrences.setdefault(pair, set())
+            if delta < 0:
+                pair_nodes.remove(left_node)
+            else:
+                pair_nodes.add(left_node)
+            pending[pair] = pending.get(pair, 0) + delta
+
+        # Main training loop. Heap ties use the same lexicographic order as
+        # the reference implementation: (-frequency, left_id, right_id).
         while True:
             # Check if adding another merge would exceed vocab_size
             if next_id >= self._vocab_size:
                 stopping_reason = "vocab_size_reached"
                 break
 
-            # Count pairs across all sequences (boundaries preserved)
-            total_counts: Dict[Tuple[int, int], int] = {}
-            for seq in sequences:
-                pair_counts = get_pair_counts(seq)
-                for pair, count in pair_counts.items():
-                    total_counts[pair] = total_counts.get(pair, 0) + count
+            while pair_heap:
+                negative_frequency, left_id, right_id = pair_heap[0]
+                if counts.get((left_id, right_id), 0) == -negative_frequency:
+                    break
+                heapq.heappop(pair_heap)
 
-            # No pairs available → stop
-            if not total_counts:
+            if not pair_heap:
                 stopping_reason = "no_pairs_available"
                 break
 
-            # Select the most frequent pair; tie-break lexicographically smallest
-            max_freq = max(total_counts.values())
-            candidates = [p for p, c in total_counts.items() if c == max_freq]
-            # Lexicographic tie-break: smallest (left, right) tuple
-            chosen_pair = min(candidates)
+            negative_frequency, left_id, right_id = heapq.heappop(pair_heap)
+            max_freq = -negative_frequency
+            chosen_pair = (left_id, right_id)
 
             # Check minimum frequency
             if max_freq < self._min_frequency:
@@ -274,6 +382,17 @@ class BPETrainer:
 
             # Record the merge
             frequency = max_freq
+            if capture_trace:
+                ranked_pairs = sorted(
+                    counts.items(), key=lambda item: (-item[1], item[0])
+                )[:10]
+                top_pairs = tuple(
+                    PairFrequency(pair[0], pair[1], pair_frequency)
+                    for pair, pair_frequency in ranked_pairs
+                )
+                new_token_bytes = (
+                    token_bytes[chosen_pair[0]] + token_bytes[chosen_pair[1]]
+                )
             record = MergeRecord(
                 left_id=chosen_pair[0],
                 right_id=chosen_pair[1],
@@ -283,8 +402,70 @@ class BPETrainer:
             )
             merges.append(record)
 
-            # Merge the pair in every sequence
-            sequences = [merge_pair(seq, chosen_pair, next_id) for seq in sequences]
+            # Replace the chosen pair's current occurrences from left to right
+            # in each sequence, matching merge_pair's non-overlapping policy.
+            pending_counts: dict[Tuple[int, int], int] = {}
+            selected_nodes = sorted(occurrences.get(chosen_pair, ()))
+            for left_node in selected_nodes:
+                if not active[left_node]:
+                    continue
+                right_node = following[left_node]
+                if (
+                    right_node < 0
+                    or token_ids[left_node] != left_id
+                    or token_ids[right_node] != right_id
+                ):
+                    continue
+
+                before_node = previous[left_node]
+                after_node = following[right_node]
+                if before_node >= 0:
+                    adjust_edge(before_node, -1, pending_counts)
+                adjust_edge(left_node, -1, pending_counts)
+                adjust_edge(right_node, -1, pending_counts)
+
+                token_ids[left_node] = next_id
+                active[right_node] = False
+                following[left_node] = after_node
+                if after_node >= 0:
+                    previous[after_node] = left_node
+                if before_node >= 0:
+                    adjust_edge(before_node, 1, pending_counts)
+                if after_node >= 0:
+                    adjust_edge(left_node, 1, pending_counts)
+
+            for pair, delta in pending_counts.items():
+                new_frequency = counts.get(pair, 0) + delta
+                if new_frequency < 0:
+                    raise RuntimeError("Incremental pair count became negative")
+                if new_frequency == 0:
+                    counts.pop(pair, None)
+                    occurrences.pop(pair, None)
+                else:
+                    counts[pair] = new_frequency
+                    heapq.heappush(pair_heap, (-new_frequency, pair[0], pair[1]))
+
+            # Lazy heap entries are cheap, but bound stale-entry retention on
+            # long runs with many distinct neighboring pairs.
+            if len(pair_heap) > max(4096, 3 * len(counts)):
+                pair_heap = [
+                    (-frequency, pair[0], pair[1]) for pair, frequency in counts.items()
+                ]
+                heapq.heapify(pair_heap)
+
+            if capture_trace:
+                token_bytes[next_id] = new_token_bytes
+                trace_steps.append(
+                    BPETrainingStep(
+                        rank=len(merges) - 1,
+                        selected_pair=chosen_pair,
+                        frequency=frequency,
+                        new_id=next_id,
+                        new_token_bytes=new_token_bytes,
+                        top_pairs=top_pairs,
+                        sequences_after=snapshot_sequences(),
+                    )
+                )
 
             # Assign next ID
             next_id += 1
@@ -292,7 +473,7 @@ class BPETrainer:
         # Final vocabulary size: 256 initial + number of successful merges
         final_vocab_size = next_id  # 256 + successful merges
 
-        return BPETrainerResult(
+        result = BPETrainerResult(
             initial_vocab_size=initial_vocab_size,
             final_vocab_size=final_vocab_size,
             merge_count=len(merges),
@@ -301,6 +482,12 @@ class BPETrainer:
             merges=tuple(merges),
             stopping_reason=stopping_reason,
         )
+        trace = (
+            BPETrainingTrace(initial_sequences, tuple(trace_steps))
+            if capture_trace
+            else None
+        )
+        return result, trace
 
     def __repr__(self) -> str:
         return (
