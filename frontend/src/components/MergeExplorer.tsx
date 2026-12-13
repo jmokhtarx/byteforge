@@ -26,6 +26,7 @@ import type {
   TrainingStep,
   TrainingTraceSummary,
 } from "../api/training-trace";
+import { getNonOverlappingPairTokenIndices } from "./selectedPairHighlight.js";
 
 type EngineStatus = "idle" | "waiting" | "loading" | "ready" | "error";
 
@@ -42,18 +43,17 @@ function SequenceDisplay({
   selectedPair?: [number, number];
   mergedId?: number;
 }) {
+  const highlightedIndices = selectedPair
+    ? getNonOverlappingPairTokenIndices(tokenIds, selectedPair)
+    : new Set<number>();
+
   return (
     <div className="sequence-ids">
       {tokenIds.length === 0 ? (
         <span className="sequence-empty">empty sequence</span>
       ) : (
         tokenIds.map((tokenId, index) => {
-          const partOfPair =
-            selectedPair &&
-            (tokenId === selectedPair[0] ||
-              (index > 0 && tokenIds[index - 1] === selectedPair[0])) &&
-            (tokenId === selectedPair[1] ||
-              (index + 1 < tokenIds.length && tokenIds[index + 1] === selectedPair[1]));
+          const partOfPair = highlightedIndices.has(index);
           return (
             <span
               className={`sequence-id${partOfPair ? " pair-highlight" : ""}${tokenId === mergedId ? " merged-highlight" : ""}`}

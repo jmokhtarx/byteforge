@@ -1,44 +1,43 @@
 # ByteForge
 
-ByteForge is a **byte-level BPE (Byte Pair Encoding) tokenizer** built entirely from scratch using Python. It is developed as a clean-room, independent implementation and is not a compatible replacement for tiktoken or other production tokenizers.
+ByteForge is an independent **byte-level BPE (Byte Pair Encoding) tokenizer** implemented in Python, with a FastAPI backend and a React + TypeScript Playground. It is an educational project, not a production-ready tokenizer or a compatible replacement for tiktoken or other production tokenizers.
 
 ## Project Status
 
-**Early development.** ByteForge implements byte-level BPE training, learned merge rules, and encoding/decoding over an initial 256-token byte vocabulary. Regex-based pre-tokenization, serialization, a command-line interface, and tokenization analysis are not yet implemented.
+ByteForge includes deterministic byte-level BPE training, encoding and decoding, JSON persistence, a tokenization API, and an interactive web Playground. The tokenizer starts with 256 byte tokens and assigns learned merge IDs from 256 onward. **Regex-based pre-tokenization is not implemented**; text is encoded to UTF-8 bytes and BPE merges can span ordinary text boundaries.
 
-## Goals
+## Features
 
-- Implement byte-level BPE training (pair counting, merge selection, merge priority ordering).
-- Manage the resulting vocabulary and merge rules.
-- Encode and decode text using learned merge rules.
-- Regex-based pre-tokenization, independent of the tokenizer itself.
-- Model serialization and loading (including merge priorities).
-- A command-line interface.
-- Tokenization analysis and merge visualization.
+- Deterministic BPE training with lexicographic tie-breaking and learned merge records.
+- UTF-8 byte-level encoding and lossless decoding for valid input text.
+- Token details with token IDs, exact raw bytes, and safe display strings.
+- Versioned JSON save/load for trained and untrained tokenizers.
+- FastAPI endpoints for tokenization, training traces, and token search.
+- React + TypeScript Playground with live tokenization, token inspection, and an interactive BPE Merge Explorer.
+- Token Search for inspecting base bytes and learned merge history.
+- Reproducible local benchmarks, including optional Hugging Face Tokenizers and GPT-2 reference comparisons.
 
-## Planned Architecture
+## Architecture
 
-The project uses a `src/` layout with a `byteforge` package:
+The repository separates the Python tokenizer, API, web Playground, and benchmarks:
 
 ```text
-src/
-└── byteforge/
-    ├── __init__.py    # package metadata and version
-    ├── tokenizer.py   # high-level encode/decode facade
-    ├── trainer.py     # BPE training logic (future task)
-    ├── encoder.py     # text encoding (future task)
-    ├── decoder.py     # token decoding (future task)
-    ├── pretokenizer.py # regex-based pre-tokenization (future task)
-    ├── vocabulary.py  # initial 256-token byte vocabulary (this task)
-    └── utils.py       # shared utilities (this task)
+src/byteforge/                 # tokenizer API, trainer, encoder, decoder,
+                               # vocabulary, utilities, and JSON persistence
+backend/byteforge_api/         # FastAPI application and deterministic demo corpus
+frontend/src/                  # React + TypeScript Playground and API clients
+benchmarks/                    # local datasets, runners, and result artifacts
+tests/                         # Python package tests
+backend/tests/                 # FastAPI and demo-corpus tests
 ```
 
 Key design points:
 
-- The package is pure Python with no third-party runtime dependencies.
-- Production code lives in `src/byteforge`; tests live in `tests/`;
-  examples live in `examples/`; benchmarks live in `benchmarks/`.
-- Code will use type hints throughout.
+- The `byteforge` core package has no third-party runtime dependencies; the API and frontend have separate dependencies.
+- The base vocabulary maps byte values 0–255 directly to token IDs. Learned merges are ordered by rank and receive IDs starting at 256.
+- Token details preserve token bytes exactly; an individual token may contain only part of a UTF-8 character.
+- The demo API trains its bundled corpus at startup and exposes the actual trainer trace to the Merge Explorer.
+- BPE operates on complete UTF-8 byte sequences. Regex-based pre-tokenization and a command-line interface are not currently provided.
 
 ## Installation (Development)
 
@@ -52,12 +51,6 @@ pip install -e .[dev]
 
 This installs the package in editable mode along with the development
 dependencies (`pytest`, `ruff`).
-
-Alternatively, for linting and testing without installing:
-
-```bash
-pip install pytest ruff
-```
 
 ## Running Tests
 

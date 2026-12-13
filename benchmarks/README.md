@@ -95,6 +95,16 @@ bundled corpus, minimum frequency 2, and a target vocabulary of 1536; it learns
 fewer entries when no eligible pairs remain. Training time is measured as a
 median of fresh runs. Training memory uses `tracemalloc` and therefore reports
 Python-managed peak allocations, not total process RSS or native allocations.
+The benchmark measures `build_demo_tokenizer()`, which calls `tokenizer.train()`
+without capturing a training trace. These timing and memory figures describe
+that no-trace training path only.
+
+The Playground API uses a different startup path:
+`build_demo_tokenizer_with_trace()` calls `train_with_trace()` and retains the
+resulting `BPETrainingTrace` in application state. The trainer records a full
+sequence snapshot after each merge for Merge Explorer navigation. The benchmark
+figures do not include those retained snapshots and must not be interpreted as
+the Playground API's total startup memory usage.
 
 Run it from the repository root with:
 
