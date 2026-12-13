@@ -6,6 +6,8 @@ ByteForge is an independent **byte-level BPE (Byte Pair Encoding) tokenizer** im
 
 ByteForge includes deterministic byte-level BPE training, encoding and decoding, JSON persistence, a tokenization API, and an interactive web Playground. The tokenizer starts with 256 byte tokens and assigns learned merge IDs from 256 onward. **Regex-based pre-tokenization is not implemented**; text is encoded to UTF-8 bytes and BPE merges can span ordinary text boundaries.
 
+AI assistance was used while developing the frontend.
+
 ## Features
 
 - Deterministic BPE training with lexicographic tie-breaking and learned merge records.
@@ -16,6 +18,38 @@ ByteForge includes deterministic byte-level BPE training, encoding and decoding,
 - React + TypeScript Playground with live tokenization, token inspection, and an interactive BPE Merge Explorer.
 - Token Search for inspecting base bytes and learned merge history.
 - Reproducible local benchmarks, including optional Hugging Face Tokenizers and GPT-2 reference comparisons.
+
+## Screenshots
+
+### 1. Tokenizer Playground
+
+The main workspace provides a text editor for exploring ByteForge tokenization, with UTF-8 byte and character counts.
+
+![Tokenizer Playground text editor](docs/screenshots/1.png)
+
+### 2. Token Stream
+
+The token stream panel shows where tokenization results and token, byte, and tokens-per-byte statistics appear.
+
+![Tokenizer Playground token stream](docs/screenshots/2.png)
+
+### 3. Merge Explorer
+
+The Merge Explorer presents the trained vocabulary, token search, merge progress, playback controls, and adjustable speed.
+
+![Merge Explorer overview and controls](docs/screenshots/3.png)
+
+### 4. Corpus and Text-Level Views
+
+Inspect the initial byte IDs for a training example alongside the separate text-level tokenization view.
+
+![Merge Explorer corpus and text-level views](docs/screenshots/4.png)
+
+### 5. Immediate Merge Parents
+
+Hovering a learned token reveals its immediate parent tokens and their IDs.
+
+![Learned token showing its immediate parents](docs/screenshots/5.png)
 
 ## Architecture
 
